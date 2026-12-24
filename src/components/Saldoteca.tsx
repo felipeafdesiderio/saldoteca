@@ -1,0 +1,292 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { formatarReais } from "@/lib/dinheiro";
+import {
+  anoDoIndice,
+  calcularSaldos,
+  indiceDe,
+  levarParaProximo,
+  mesDoIndice,
+  nomeDoIndice,
+  reabrir,
+  useFechamentos,
+  type Pendencia,
+} from "@/lib/fechamento";
+import {
+  adicionar,
+  atualizar,
+  diaDe,
+  diasNoMes,
+  doMes,
+  MESES,
+  investidoAte,
+  montarData,
+  remover,
+  restaurar,
+  resumir,
+  useLancamentos,
+  type Lancamento,
+  type Tipo,
+} from "@/lib/lancamentos";
+import { AbasMeses } from "./AbasMeses";
+import { FormLancamento, type Rascunho } from "./FormLancamento";
+import { JanelaLancamento } from "./JanelaLancamento";
+import { OpcoesFechamento } from "./OpcoesFechamento";
+import { ResumoMes } from "./ResumoMes";
+import { ResumoAno } from "./ResumoAno";
+import { Secao } from "./Secao";
+import { ORDEM } from "./tipos";
+
+type Janela =
+  | { modo: "lancar"; tipo: Tipo; editando?: Lancamento; centavos?: number }
+  | { modo: "fechar"; pendencia: Pendencia };
+
+export function Saldoteca() {
+  const lancamentos = useLancamentos();
+  if (!lancamentos) {
+    return <main className="p-8 text-apoio">Abrindo a Saldoteca…</main>;
+  }
+  return <Painel lancamentos={lancamentos} />;
+}
+
+function Painel({ lancamentos }: { lancamentos: Lancamento[] }) {
+  const [hoje] = useState(() => new Date());
+  const [ano, setAno] = useState(hoje.getFullYear());
+  const [mes, setMes] = useState(hoje.getMonth());
+  const [verAno, setVerAno] = useState(false);
+  const [apagado, setApagado] = useState<Lancamento | null>(null);
+  const [janela, setJanela] = useState<Janela | null>(null);
+  const refJanela = useRef<HTMLDialogElement>(null);
+  const [recente, setRecente] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!apagado) return;
+    const tempo = setTimeout(() => setApagado(null), 8000);
+    return () => clearTimeout(tempo);
+  }, [apagado]);
+
+  const lista = doMes(lancamentos, ano, mes);
+  const doAno = lancamentos.filter((l) => l.data.startsWith(`${ano}-`));
+  const totalAno = resumir(doAno);
+
+  const indice = indiceDe(ano, mes);
+  const saldos = calcularSaldos(lancamentos, useFechamentos());
+  const saldoMes = saldos.saldoDe(indice);
+  const bloqueio = saldos.bloqueioDe(indice);
+
+  const mesAnterior = mes === 0 ? 11 : mes - 1;
+  const anoDoAnterior = mes === 0 ? ano - 1 : ano;
+  const anteriores = doMes(lancamentos, anoDoAnterior, mesAnterior);
+
+  const ehMesAtual = ano === hoje.getFullYear() && mes === hoje.getMonth();
+  const diaPadrao = ehMesAtual ? hoje.getDate() : 1;
+
+  function abrirAba(aba: number | "ano") {
+    setVerAno(aba === "ano");
+    if (aba !== "ano") setMes(aba);
+  }
+
+  function copiarMesAnterior() {
+    adicionar(
+      anteriores.map((l) => ({
+        tipo: l.tipo,
+        descricao: l.descricao,
+        centavos: l.centavos,
+        data: montarData(ano, mes, diaDe(l)),
+      })),
+    );
+  }
+
+  function salvar({ dia, ...rascunho }: Rascunho) {
+    const dados = { ...rascunho, data: montarData(ano, mes, dia) };
+    if (janela?.modo === "lancar" && janela.editando) {
+      atualizar({ ...dados, id: janela.editando.id });
+      setRecente(janela.editando.id);
+    } else {
+      setRecente(adicionar([dados])[0].id);
+    }
+  }
+
+  /** Vai até o mês pendente e abre o formulário com o valor que precisa de destino. */
+  function lancarPendencia(pendencia: Pendencia, tipo: Tipo) {
+    setAno(anoDoIndice(pendencia.indice));
+    setMes(mesDoIndice(pendencia.indice));
+    setJanela({ modo: "lancar", tipo, centavos: Math.abs(pendencia.saldo) });
+  }
+
+  return (
+    <main className="mx-auto max-w-6xl px-3 py-5 sm:px-6 sm:py-8">
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-x-8 gap-y-3 px-1">
+        <p className="largo text-2xl font-extrabold tracking-tight">Saldoteca</p>
+        <div className="flex items-center gap-1">
+          <BotaoAno texto="Ano anterior" desenho="M10 3L5 8l5 5" aoClicar={() => setAno(ano - 1)} />
+          <span className="w-14 text-center text-xl font-bold" aria-live="polite">
+            {ano}
+          </span>
+          <BotaoAno texto="Próximo ano" desenho="M6 3l5 5-5 5" aoClicar={() => setAno(ano + 1)} />
+        </div>
+        <p className={verAno ? "invisible hidden sm:block" : "w-full sm:w-auto"}>
+          Guardado em {ano}:{" "}
+          <strong data-testid="guardado-ano">
+            {formatarReais(totalAno.entrou - totalAno.saiu)}
+          </strong>
+        </p>
+      </div>
+
+      <AbasMeses
+        ano={ano}
+        aberta={verAno ? "ano" : mes}
+        lista={lancamentos}
+        saldos={saldos}
+        aoEscolher={abrirAba}
+      />
+
+      {verAno ? (
+        <ResumoAno ano={ano} lancamentos={lancamentos} aoAbrirMes={abrirAba} aoAbrirAno={setAno} />
+      ) : bloqueio ? (
+        <div className="rounded-b-md bg-ficha px-4 py-8 sm:px-10 sm:py-12">
+          <div className="max-w-[30rem]">
+            <h1 className="mb-3 text-2xl font-bold">
+              Feche {nomeDoIndice(bloqueio.indice)} para liberar {MESES[mes].toLowerCase()}
+            </h1>
+            <OpcoesFechamento
+              pendencia={bloqueio}
+              aoLancar={(tipo) => lancarPendencia(bloqueio, tipo)}
+              aoLevar={() => levarParaProximo(bloqueio.indice, bloqueio.saldo)}
+            />
+            {lista.length > 0 && (
+              <p className="mt-5 text-apoio">
+                O que você já lançou em {MESES[mes].toLowerCase()} está guardado e volta a aparecer
+                depois disso.
+              </p>
+            )}
+          </div>
+        </div>
+      ) : (
+        <div className="grid gap-x-16 gap-y-10 rounded-b-md bg-ficha px-4 py-6 sm:px-10 sm:py-10 lg:grid-cols-[25rem_1fr]">
+          <div>
+            <ResumoMes
+              ano={ano}
+              mes={mes}
+              lista={lista}
+              saldoMes={saldoMes}
+              totalInvestido={investidoAte(lancamentos, ano, mes)}
+              aoFechar={() =>
+                setJanela({ modo: "fechar", pendencia: { indice, saldo: saldoMes.saldo } })
+              }
+              aoReabrir={() => reabrir(indice)}
+              aoAdicionar={() =>
+                setJanela({ modo: "lancar", tipo: lista.length === 0 ? "entrada" : "gasto" })
+              }
+            />
+          </div>
+
+          <div className="grid content-start gap-8">
+            {lista.length === 0 && anteriores.length > 0 && (
+              <div className="border-l-4 border-marca py-1 pl-4">
+                <p>Quer começar com os lançamentos de {MESES[mesAnterior].toLowerCase()}?</p>
+                <button
+                  type="button"
+                  onClick={copiarMesAnterior}
+                  className="mt-3 h-11 rounded border border-tinta px-4 font-semibold hover:bg-mesa"
+                >
+                  Copiar {MESES[mesAnterior].toLowerCase()}
+                </button>
+              </div>
+            )}
+            {ORDEM.map((tipo) => (
+              <Secao
+                key={tipo}
+                tipo={tipo}
+                lista={lista}
+                recente={recente}
+                aoAdicionar={() => setJanela({ modo: "lancar", tipo })}
+                aoEditar={(l) => setJanela({ modo: "lancar", tipo, editando: l })}
+              />
+            ))}
+          </div>
+        </div>
+      )}
+
+      {janela?.modo === "fechar" && (
+        <JanelaLancamento
+          key="fechar"
+          janela={refJanela}
+          titulo={`Fechar ${nomeDoIndice(janela.pendencia.indice)}`}
+          aoFechar={() => setJanela(null)}
+        >
+          <OpcoesFechamento
+            pendencia={janela.pendencia}
+            aoLancar={(tipo) => lancarPendencia(janela.pendencia, tipo)}
+            aoLevar={() => {
+              levarParaProximo(janela.pendencia.indice, janela.pendencia.saldo);
+              refJanela.current?.close();
+            }}
+          />
+        </JanelaLancamento>
+      )}
+
+      {janela?.modo === "lancar" && (
+        <JanelaLancamento
+          key="lancar"
+          janela={refJanela}
+          titulo={janela.editando ? "Editar lançamento" : `Novo em ${MESES[mes].toLowerCase()}`}
+          aoFechar={() => setJanela(null)}
+        >
+          <FormLancamento
+            tipoInicial={janela.tipo}
+            inicial={janela.editando && { ...janela.editando, dia: diaDe(janela.editando) }}
+            centavosIniciais={janela.centavos}
+            diaPadrao={diaPadrao}
+            ultimoDia={diasNoMes(ano, mes)}
+            aoSalvar={(rascunho, continuar) => {
+              salvar(rascunho);
+              if (!continuar) refJanela.current?.close();
+            }}
+            aoApagar={() => {
+              if (!janela.editando) return;
+              remover(janela.editando.id);
+              setApagado(janela.editando);
+              refJanela.current?.close();
+            }}
+          />
+        </JanelaLancamento>
+      )}
+
+      <div role="status" className="fixed inset-x-0 bottom-4 z-10 flex justify-center px-4">
+        {apagado && (
+          <div className="flex items-center gap-4 rounded bg-tinta py-2 pr-2 pl-4 text-white">
+            <span className="min-w-0 break-words">{apagado.descricao} apagado.</span>
+            <button
+              type="button"
+              className="h-11 shrink-0 rounded px-3 font-semibold text-marca hover:bg-white/10"
+              onClick={() => {
+                restaurar(apagado);
+                setApagado(null);
+              }}
+            >
+              Desfazer
+            </button>
+          </div>
+        )}
+      </div>
+    </main>
+  );
+}
+
+function BotaoAno(props: { texto: string; desenho: string; aoClicar: () => void }) {
+  return (
+    <button
+      type="button"
+      aria-label={props.texto}
+      title={props.texto}
+      onClick={props.aoClicar}
+      className="grid size-11 place-items-center rounded hover:bg-divisoria"
+    >
+      <svg viewBox="0 0 16 16" className="size-4" aria-hidden="true">
+        <path d={props.desenho} fill="none" stroke="currentColor" strokeWidth="2" />
+      </svg>
+    </button>
+  );
+}
