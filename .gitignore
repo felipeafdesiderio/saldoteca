@@ -46,3 +46,6 @@ next-env.d.ts
 
 .vercel
 .neon
+
+# documentos internos: o repositório é público
+/docs/interno/
