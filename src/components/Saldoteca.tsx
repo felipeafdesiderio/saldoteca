@@ -36,6 +36,7 @@ import { AbasMeses } from "./AbasMeses";
 import { DadosDoApp } from "./DadosDoApp";
 import { FormLancamento, type Alcance, type Rascunho } from "./FormLancamento";
 import { JanelaLancamento } from "./JanelaLancamento";
+import { Logo } from "./Logo";
 import { OpcoesFechamento } from "./OpcoesFechamento";
 import { ResumoMes } from "./ResumoMes";
 import { ResumoAno } from "./ResumoAno";
@@ -158,8 +159,8 @@ function Painel({ lancamentos }: { lancamentos: Lancamento[] }) {
 
   return (
     <main className="mx-auto max-w-6xl px-3 py-5 sm:px-6 sm:py-8">
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-x-8 gap-y-3 px-1">
-        <p className="largo text-2xl font-extrabold tracking-tight">Saldoteca</p>
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-x-4 gap-y-3 sm:gap-x-8 px-1">
+        <Logo />
         <div className="flex items-center gap-1">
           <BotaoAno texto="Ano anterior" desenho="M10 3L5 8l5 5" aoClicar={() => setAno(ano - 1)} />
           <span className="w-14 text-center text-xl font-bold" aria-live="polite">
