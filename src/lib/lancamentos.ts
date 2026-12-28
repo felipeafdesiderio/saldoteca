@@ -1,19 +1,7 @@
 import { criarLoja } from "./loja";
+import { ehLancamento, type Lancamento, type Tipo } from "./modelo";
 
-export type Tipo = "entrada" | "gasto" | "investimento";
-
-export type Lancamento = {
-  id: string;
-  tipo: Tipo;
-  descricao: string;
-  centavos: number;
-  /** "2027-01-05" */
-  data: string;
-  /** Só em investimentos: dinheiro que voltou para a conta. */
-  resgate?: boolean;
-  /** Só em gastos parcelados. "compra" é igual em todas as parcelas da mesma compra. */
-  parcela?: { compra: string; numero: number; total: number };
-};
+export type { Lancamento, Tipo };
 
 export const MESES = [
   "Janeiro",
@@ -96,30 +84,12 @@ export function resumir(lista: Lancamento[]) {
   return { entrou, saiu, investido, sobrou: entrou - saiu - investido };
 }
 
-function ehParcela(x: unknown): boolean {
-  if (typeof x !== "object" || x === null) return false;
-  const p = x as Record<string, unknown>;
-  return typeof p.compra === "string" && Number.isInteger(p.numero) && Number.isInteger(p.total);
-}
-
-function ehLancamento(x: unknown): x is Lancamento {
-  if (typeof x !== "object" || x === null) return false;
-  const l = x as Record<string, unknown>;
-  return (
-    typeof l.id === "string" &&
-    (l.tipo === "entrada" || l.tipo === "gasto" || l.tipo === "investimento") &&
-    typeof l.descricao === "string" &&
-    Number.isInteger(l.centavos) &&
-    typeof l.data === "string" &&
-    /^\d{4}-\d{2}-\d{2}$/.test(l.data) &&
-    (l.resgate === undefined || typeof l.resgate === "boolean") &&
-    (l.parcela === undefined || ehParcela(l.parcela))
-  );
-}
-
-const loja = criarLoja<Lancamento[]>("saldoteca:v1", [], (salvo) =>
-  Array.isArray(salvo) ? salvo.filter(ehLancamento) : [],
-);
+const loja = criarLoja<Lancamento[]>("lancamentos", {
+  chaveDaCopia: "saldoteca:v1",
+  padrao: [],
+  validar: (salvo) => (Array.isArray(salvo) ? salvo.filter(ehLancamento) : []),
+  itens: (lista) => lista.map((l) => [l.id, l]),
+});
 
 export const useLancamentos = loja.useValor;
 

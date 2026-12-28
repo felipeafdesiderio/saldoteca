@@ -81,3 +81,19 @@ export function lerCopia(texto: string): Copia | null {
 export function restaurarCopia(copia: Copia) {
   restaurarTudo(copia.dados);
 }
+
+/** O que ficou guardado neste navegador de quando o app ainda não tinha banco de dados. */
+export function lerDadosAntigos(): Copia | null {
+  try {
+    const dados: Record<string, unknown> = {};
+    for (const chave of Object.keys(lerTudo())) {
+      const texto = localStorage.getItem(chave);
+      if (texto !== null) dados[chave] = JSON.parse(texto);
+    }
+    const lancamentos = dados[CHAVE_LANCAMENTOS];
+    if (!Array.isArray(lancamentos) || lancamentos.length === 0) return null;
+    return { criadaEm: new Date(), quantidade: lancamentos.length, dados };
+  } catch {
+    return null;
+  }
+}

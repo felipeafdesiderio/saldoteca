@@ -1,30 +1,39 @@
 import { somar, type Lancamento, type Tipo } from "./lancamentos";
 import { criarLoja } from "./loja";
-
-type Etiquetas = Record<Tipo, string[]>;
+import {
+  chaveDaEtiqueta,
+  ehLimite,
+  ETIQUETAS_INICIAIS,
+  type Etiquetas,
+  type Limite,
+} from "./modelo";
 
 export const TAMANHO_MAXIMO = 30;
 
-/** Ponto de partida. A pessoa pode apagar estas e criar as dela. */
-const INICIAIS: Etiquetas = {
-  entrada: ["Salário CLT", "Segundo emprego", "Extra"],
-  gasto: ["Cartão de crédito", "Apartamento", "Carro", "Mercado", "Luz", "Internet"],
-  investimento: ["Reserva de emergência", "Tesouro Direto", "CDB"],
-};
-
-const loja = criarLoja<Etiquetas>("saldoteca:etiquetas:v1", INICIAIS, (salvo) => {
-  const dados = (salvo ?? {}) as Partial<Record<Tipo, unknown>>;
-  const lista = (tipo: Tipo) => {
-    const nomes = dados[tipo];
-    return Array.isArray(nomes)
-      ? nomes.filter((n): n is string => typeof n === "string")
-      : INICIAIS[tipo];
-  };
-  return {
-    entrada: lista("entrada"),
-    gasto: lista("gasto"),
-    investimento: lista("investimento"),
-  };
+const loja = criarLoja<Etiquetas>("etiquetas", {
+  chaveDaCopia: "saldoteca:etiquetas:v1",
+  padrao: ETIQUETAS_INICIAIS,
+  validar: (salvo) => {
+    const dados = (salvo ?? {}) as Partial<Record<Tipo, unknown>>;
+    const lista = (tipo: Tipo) => {
+      const nomes = dados[tipo];
+      return Array.isArray(nomes)
+        ? nomes.filter((n): n is string => typeof n === "string" && n !== "")
+        : ETIQUETAS_INICIAIS[tipo];
+    };
+    return {
+      entrada: lista("entrada"),
+      gasto: lista("gasto"),
+      investimento: lista("investimento"),
+    };
+  },
+  itens: (todas) =>
+    (Object.keys(todas) as Tipo[]).flatMap((tipo) =>
+      todas[tipo].map((nome, ordem): [string, { tipo: Tipo; nome: string; ordem: number }] => [
+        chaveDaEtiqueta(tipo, nome),
+        { tipo, nome, ordem },
+      ]),
+    ),
 });
 
 export function useEtiquetas(tipo: Tipo): string[] {
@@ -53,19 +62,14 @@ export function apagarEtiqueta(tipo: Tipo, nome: string) {
   if (tipo === "gasto") definirLimite(nome, null);
 }
 
-/** Quanto a pessoa quer gastar, no máximo, por mês com uma etiqueta de gasto. */
-export type Limite = { nome: string; centavos: number };
-
 const SEM_LIMITES: Limite[] = [];
 
-const lojaLimites = criarLoja<Limite[]>("saldoteca:limites:v1", SEM_LIMITES, (salvo) =>
-  Array.isArray(salvo)
-    ? salvo.filter(
-        (l): l is Limite =>
-          typeof l?.nome === "string" && Number.isInteger(l.centavos) && l.centavos > 0,
-      )
-    : SEM_LIMITES,
-);
+const lojaLimites = criarLoja<Limite[]>("limites", {
+  chaveDaCopia: "saldoteca:limites:v1",
+  padrao: SEM_LIMITES,
+  validar: (salvo) => (Array.isArray(salvo) ? salvo.filter(ehLimite) : SEM_LIMITES),
+  itens: (lista) => lista.map((l) => [l.nome, l]),
+});
 
 export function useLimites(): Limite[] {
   return lojaLimites.useValor() ?? SEM_LIMITES;

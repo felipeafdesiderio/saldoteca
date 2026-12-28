@@ -1,68 +1,94 @@
 import { useSyncExternalStore } from "react";
+import type { Dados, Mudanca } from "./modelo";
+import { enfileirar } from "./sincronia";
 
-type Registro = { ler: () => unknown; restaurar: (salvo: unknown) => void };
-const registros = new Map<string, Registro>();
+type Colecao = keyof Dados;
+type Registro = {
+  chaveDaCopia: string;
+  ler: () => unknown;
+  iniciar: (valor: never) => void;
+  restaurar: (salvo: unknown) => void;
+};
+const registros = new Map<Colecao, Registro>();
 
-/** Tudo que o app guarda, por chave. Usado na cópia de segurança. */
+/** Troca o que está na memória pelo que veio do banco, sem gravar nada. */
+export function iniciarLojas(dados: Dados) {
+  registros.forEach((r, colecao) => r.iniciar(dados[colecao] as never));
+}
+
+/** Tudo que o app guarda. Usado na cópia de segurança. */
 export function lerTudo(): Record<string, unknown> {
-  return Object.fromEntries([...registros].map(([chave, r]) => [chave, r.ler()]));
+  return Object.fromEntries([...registros.values()].map((r) => [r.chaveDaCopia, r.ler()]));
 }
 
 /** Substitui tudo. O que não estiver na cópia volta ao padrão. */
 export function restaurarTudo(dados: Record<string, unknown>) {
-  registros.forEach((r, chave) => r.restaurar(dados[chave]));
+  registros.forEach((r) => r.restaurar(dados[r.chaveDaCopia]));
 }
 
+type Opcoes<T> = {
+  /** Nome usado nos arquivos de cópia de segurança, inclusive os antigos. */
+  chaveDaCopia: string;
+  padrao: T;
+  validar: (salvo: unknown) => T;
+  /** Divide o valor em itens, para gravar no banco só o que mudou. */
+  itens: (valor: T) => [chave: string, item: NonNullable<Mudanca["valor"]>][];
+};
+
 /**
- * Guarda um dado no navegador (localStorage) e avisa a tela quando ele muda.
- * Quando o banco de dados entrar, é este arquivo que será trocado.
+ * Guarda uma coleção na memória e avisa a tela quando ela muda. Cada gravação aparece na hora e
+ * segue para o banco em segundo plano.
  */
-export function criarLoja<T>(chave: string, padrao: T, validar: (salvo: unknown) => T) {
-  let cache: { valor: T } | null = null;
+export function criarLoja<T>(colecao: Colecao, opcoes: Opcoes<T>) {
+  let atual: { valor: T } | null = null;
   const ouvintes = new Set<() => void>();
 
-  function ler(): T {
-    if (!cache) {
-      try {
-        const texto = localStorage.getItem(chave);
-        cache = { valor: texto === null ? padrao : validar(JSON.parse(texto)) };
-      } catch {
-        cache = { valor: padrao };
-      }
-    }
-    return cache.valor;
-  }
+  const ler = (): T => atual?.valor ?? opcoes.padrao;
 
-  function gravar(valor: T) {
-    localStorage.setItem(chave, JSON.stringify(valor));
-    cache = { valor };
+  function trocar(valor: T) {
+    atual = { valor };
     ouvintes.forEach((avisar) => avisar());
   }
 
+  function gravar(valor: T) {
+    const antes = new Map(opcoes.itens(ler()));
+    const depois = new Map(opcoes.itens(valor));
+    trocar(valor);
+
+    const mudancas: Mudanca[] = [];
+    const mudou = (chave: string, item: Mudanca["valor"]) =>
+      mudancas.push({ colecao, chave, valor: item } as Mudanca);
+    depois.forEach((item, chave) => {
+      if (JSON.stringify(antes.get(chave)) !== JSON.stringify(item)) mudou(chave, item);
+    });
+    antes.forEach((_, chave) => {
+      if (!depois.has(chave)) mudou(chave, null);
+    });
+    enfileirar(mudancas);
+  }
+
   function assinar(avisar: () => void) {
-    // Mantém duas abas do navegador abertas em sincronia.
-    const aoMudarEmOutraAba = (e: StorageEvent) => {
-      if (e.key !== chave && e.key !== null) return;
-      cache = null;
-      avisar();
-    };
     ouvintes.add(avisar);
-    window.addEventListener("storage", aoMudarEmOutraAba);
     return () => {
       ouvintes.delete(avisar);
-      window.removeEventListener("storage", aoMudarEmOutraAba);
     };
   }
 
-  /** Devolve null enquanto a página ainda não carregou no navegador. */
+  /** Devolve null enquanto os dados não chegaram ao navegador. */
   function useValor(): T | null {
-    return useSyncExternalStore<T | null>(assinar, ler, () => null);
+    return useSyncExternalStore<T | null>(
+      assinar,
+      () => atual?.valor ?? null,
+      () => null,
+    );
   }
 
-  registros.set(chave, {
+  registros.set(colecao, {
+    chaveDaCopia: opcoes.chaveDaCopia,
     ler,
-    restaurar: (salvo) => gravar(salvo === undefined ? padrao : validar(salvo)),
-  });
+    iniciar: (valor: T) => trocar(valor),
+    restaurar: (salvo) => gravar(salvo === undefined ? opcoes.padrao : opcoes.validar(salvo)),
+  } as Registro);
 
   return { ler, gravar, useValor };
 }

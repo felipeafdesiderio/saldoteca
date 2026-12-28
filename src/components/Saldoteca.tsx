@@ -32,6 +32,10 @@ import {
   type Lancamento,
   type Tipo,
 } from "@/lib/lancamentos";
+import { iniciarLojas } from "@/lib/loja";
+import type { Dados } from "@/lib/modelo";
+import { sair } from "@/server/acoes";
+import { Abrindo } from "./Abrindo";
 import { AbasMeses } from "./AbasMeses";
 import { DadosDoApp } from "./DadosDoApp";
 import { FormLancamento, type Alcance, type Rascunho } from "./FormLancamento";
@@ -41,22 +45,29 @@ import { OpcoesFechamento } from "./OpcoesFechamento";
 import { ResumoMes } from "./ResumoMes";
 import { ResumoAno } from "./ResumoAno";
 import { Secao } from "./Secao";
+import { AvisoSincronia } from "./AvisoSincronia";
+import { DadosAntigos } from "./DadosAntigos";
 import { ORDEM } from "./tipos";
+import { useManterAtualizado } from "./useManterAtualizado";
 
 type Janela =
   | { modo: "lancar"; tipo: Tipo; editando?: Lancamento; centavos?: number; resgate?: boolean }
   | { modo: "dados" }
   | { modo: "fechar"; pendencia: Pendencia };
 
-export function Saldoteca() {
+export function Saldoteca({ inicial, email }: { inicial: Dados; email: string }) {
+  // Só no navegador: no servidor, a memória é compartilhada entre pessoas diferentes.
+  useState(() => {
+    if (typeof window !== "undefined") iniciarLojas(inicial);
+  });
+  useManterAtualizado();
+
   const lancamentos = useLancamentos();
-  if (!lancamentos) {
-    return <main className="p-8 text-apoio">Abrindo a Saldoteca…</main>;
-  }
-  return <Painel lancamentos={lancamentos} />;
+  if (!lancamentos) return <Abrindo />;
+  return <Painel lancamentos={lancamentos} email={email} />;
 }
 
-function Painel({ lancamentos }: { lancamentos: Lancamento[] }) {
+function Painel({ lancamentos, email }: { lancamentos: Lancamento[]; email: string }) {
   const [hoje] = useState(() => new Date());
   const [ano, setAno] = useState(hoje.getFullYear());
   const [mes, setMes] = useState(hoje.getMonth());
@@ -176,6 +187,8 @@ function Painel({ lancamentos }: { lancamentos: Lancamento[] }) {
         </p>
       </div>
 
+      {lancamentos.length === 0 && <DadosAntigos />}
+
       <AbasMeses
         ano={ano}
         aberta={verAno ? "ano" : mes}
@@ -258,15 +271,22 @@ function Painel({ lancamentos }: { lancamentos: Lancamento[] }) {
         </div>
       )}
 
-      <footer className="mt-4 px-1 text-right">
-        <button
-          type="button"
-          onClick={() => setJanela({ modo: "dados" })}
-          className="min-h-11 rounded px-2 underline underline-offset-4"
-        >
-          Exportar meus dados
-        </button>
+      <footer className="mt-4 flex flex-wrap items-center justify-between gap-x-6 gap-y-1 px-1">
+        <p className="min-w-0 break-words text-apoio">{email}</p>
+        <div className="flex gap-4">
+          <button
+            type="button"
+            onClick={() => setJanela({ modo: "dados" })}
+            className="min-h-11 rounded underline underline-offset-4"
+          >
+            Exportar meus dados
+          </button>
+          <form action={sair}>
+            <button className="min-h-11 rounded underline underline-offset-4">Sair</button>
+          </form>
+        </div>
       </footer>
+      <AvisoSincronia />
 
       {janela?.modo === "dados" && (
         <JanelaLancamento

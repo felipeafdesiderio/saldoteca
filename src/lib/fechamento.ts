@@ -1,5 +1,6 @@
 import { MESES, resumir, type Lancamento } from "./lancamentos";
 import { criarLoja } from "./loja";
+import { ehChaveDeMes, ehLevado, type Fechamentos, type Levado } from "./modelo";
 
 /**
  * Regra do fechamento:
@@ -17,17 +18,19 @@ export const anoDoIndice = (i: IndiceMes) => Math.floor(i / 12);
 export const mesDoIndice = (i: IndiceMes) => i % 12;
 export const nomeDoIndice = (i: IndiceMes) => MESES[mesDoIndice(i)].toLowerCase();
 
-/** O que a pessoa aceitou levar. Se a sobra virar falta (ou o contrário), o app pergunta de novo. */
-type Levado = "sobra" | "falta";
-type Fechamentos = Record<string, Levado>;
-
-const loja = criarLoja<Fechamentos>("saldoteca:fechamentos:v1", {}, (salvo) =>
-  typeof salvo === "object" && salvo !== null
-    ? (Object.fromEntries(
-        Object.entries(salvo).filter(([, v]) => v === "sobra" || v === "falta"),
-      ) as Fechamentos)
-    : {},
-);
+const loja = criarLoja<Fechamentos>("fechamentos", {
+  chaveDaCopia: "saldoteca:fechamentos:v1",
+  padrao: {},
+  validar: (salvo) =>
+    typeof salvo === "object" && salvo !== null
+      ? Object.fromEntries(
+          Object.entries(salvo).filter(
+            (par): par is [string, Levado] => ehChaveDeMes(par[0]) && ehLevado(par[1]),
+          ),
+        )
+      : {},
+  itens: (todos) => Object.entries(todos),
+});
 
 const SEM_FECHAMENTOS: Fechamentos = {};
 
