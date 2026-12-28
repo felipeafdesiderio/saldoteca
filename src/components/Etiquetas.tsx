@@ -1,12 +1,15 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { centavosParaCampo, lerValor } from "@/lib/dinheiro";
 import {
   apagarEtiqueta,
   criarEtiqueta,
+  definirLimite,
   mesmaEtiqueta,
   TAMANHO_MAXIMO,
   useEtiquetas,
+  useLimites,
 } from "@/lib/etiquetas";
 import type { Tipo } from "@/lib/lancamentos";
 
@@ -54,32 +57,44 @@ export function Etiquetas({ tipo, escolhida, aoEscolher }: Props) {
             }}
             className="-mr-2 min-h-10 rounded px-2 text-sm font-semibold hover:bg-mesa"
           >
-            {organizando ? "Pronto" : "Organizar"}
+            {organizando ? "Pronto" : tipo === "gasto" ? "Organizar e limites" : "Organizar"}
           </button>
         )}
       </div>
 
-      <div className="flex flex-wrap gap-2">
+      {organizando && (
+        <>
+          <ul className="border-t border-linha">
+            {etiquetas.map((nome) => (
+              <li key={nome} className="flex items-center gap-2 border-b border-linha py-1">
+                <span className="min-w-0 flex-1 break-words">{nome}</span>
+                {tipo === "gasto" && <CampoLimite nome={nome} />}
+                <button
+                  type="button"
+                  aria-label={`Apagar etiqueta ${nome}`}
+                  title="Apagar etiqueta"
+                  onClick={() => {
+                    apagarEtiqueta(tipo, nome);
+                    botaoOrganizar.current?.focus();
+                  }}
+                  className="grid size-11 shrink-0 place-items-center rounded text-apoio hover:bg-mesa hover:text-gasto"
+                >
+                  <svg viewBox="0 0 16 16" className="size-3.5" aria-hidden="true">
+                    <path d="M3 3l10 10M13 3L3 13" stroke="currentColor" strokeWidth="2" />
+                  </svg>
+                </button>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-2 text-sm text-apoio">
+            {tipo === "gasto" && "O limite vale para cada mês; deixe vazio para não ter. "}
+            Apagar uma etiqueta não muda seus lançamentos.
+          </p>
+        </>
+      )}
+
+      <div className={organizando ? "hidden" : "flex flex-wrap gap-2"}>
         {etiquetas.map((nome) => {
-          if (organizando) {
-            return (
-              <button
-                key={nome}
-                type="button"
-                aria-label={`Apagar etiqueta ${nome}`}
-                onClick={() => {
-                  apagarEtiqueta(tipo, nome);
-                  botaoOrganizar.current?.focus();
-                }}
-                className={`${FORMATO} flex items-center gap-2 border-gasto text-gasto hover:bg-gasto/10`}
-              >
-                {nome}
-                <svg viewBox="0 0 16 16" className="size-3" aria-hidden="true">
-                  <path d="M3 3l10 10M13 3L3 13" stroke="currentColor" strokeWidth="2" />
-                </svg>
-              </button>
-            );
-          }
           const marcada = mesmaEtiqueta(nome, escolhida);
           return (
             <button
@@ -96,7 +111,7 @@ export function Etiquetas({ tipo, escolhida, aoEscolher }: Props) {
           );
         })}
 
-        {!organizando && nova === null && (
+        {nova === null && (
           <button
             ref={botaoNova}
             type="button"
@@ -107,12 +122,6 @@ export function Etiquetas({ tipo, escolhida, aoEscolher }: Props) {
           </button>
         )}
       </div>
-
-      {organizando && (
-        <p className="mt-2 text-sm text-apoio">
-          Toque em uma etiqueta para apagar. Seus lançamentos não mudam.
-        </p>
-      )}
 
       {nova !== null && (
         <div className="mt-3 flex gap-2">
@@ -150,5 +159,34 @@ export function Etiquetas({ tipo, escolhida, aoEscolher }: Props) {
         </div>
       )}
     </div>
+  );
+}
+
+/** Salva enquanto a pessoa digita, assim não há botão para esquecer de apertar. */
+function CampoLimite({ nome }: { nome: string }) {
+  const atual = useLimites().find((l) => mesmaEtiqueta(l.nome, nome));
+  const [texto, setTexto] = useState(atual ? centavosParaCampo(atual.centavos) : "");
+  const invalido = texto.trim() !== "" && lerValor(texto) === null;
+
+  return (
+    <label className="flex items-center gap-2 text-sm text-apoio">
+      <span className="hidden sm:inline">Limite R$</span>
+      <input
+        aria-label={`Limite por mês para ${nome}, em reais`}
+        aria-invalid={invalido}
+        className={`campo w-26 text-right text-tinta ${invalido ? "border-gasto!" : ""}`}
+        value={texto}
+        inputMode="decimal"
+        placeholder="sem limite"
+        autoComplete="off"
+        onChange={(e) => {
+          setTexto(e.target.value);
+          definirLimite(nome, lerValor(e.target.value));
+        }}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") e.preventDefault();
+        }}
+      />
+    </label>
   );
 }

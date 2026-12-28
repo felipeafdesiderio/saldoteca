@@ -5,12 +5,14 @@ import type { Tipo } from "@/lib/lancamentos";
 type Props = {
   pendencia: Pendencia;
   /** Abre o formulário já com o valor do saldo. */
-  aoLancar: (tipo: Tipo) => void;
+  aoLancar: (tipo: Tipo, resgate?: boolean) => void;
+  /** Se há dinheiro investido que possa cobrir uma falta. */
+  podeResgatar: boolean;
   aoLevar: () => void;
 };
 
 /** As saídas para o dinheiro que sobrou (ou faltou) em um mês. */
-export function OpcoesFechamento({ pendencia, aoLancar, aoLevar }: Props) {
+export function OpcoesFechamento({ pendencia, podeResgatar, aoLancar, aoLevar }: Props) {
   const { indice, saldo } = pendencia;
   const mes = nomeDoIndice(indice);
   const proximo = nomeDoIndice(indice + 1);
@@ -56,6 +58,13 @@ export function OpcoesFechamento({ pendencia, aoLancar, aoLevar }: Props) {
               detalhe="Entrou dinheiro e não foi anotado"
               aoClicar={() => aoLancar("entrada")}
             />
+            {podeResgatar && (
+              <Opcao
+                titulo="Resgatar de um investimento"
+                detalhe="Usou dinheiro que estava investido"
+                aoClicar={() => aoLancar("investimento", true)}
+              />
+            )}
             <Opcao
               titulo={`Levar a falta para ${proximo}`}
               detalhe={`${proximo[0].toUpperCase()}${proximo.slice(1)} começa devendo ${valor}`}
@@ -68,7 +77,7 @@ export function OpcoesFechamento({ pendencia, aoLancar, aoLevar }: Props) {
   );
 }
 
-function Opcao(props: { titulo: string; detalhe: string; aoClicar: () => void }) {
+export function Opcao(props: { titulo: string; detalhe: string; aoClicar: () => void }) {
   return (
     <button
       type="button"

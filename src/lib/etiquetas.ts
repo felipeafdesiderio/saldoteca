@@ -1,4 +1,4 @@
-import type { Tipo } from "./lancamentos";
+import { somar, type Lancamento, type Tipo } from "./lancamentos";
 import { criarLoja } from "./loja";
 
 type Etiquetas = Record<Tipo, string[]>;
@@ -50,4 +50,42 @@ export function criarEtiqueta(tipo: Tipo, nome: string): string {
 export function apagarEtiqueta(tipo: Tipo, nome: string) {
   const todas = loja.ler();
   loja.gravar({ ...todas, [tipo]: todas[tipo].filter((e) => e !== nome) });
+  if (tipo === "gasto") definirLimite(nome, null);
+}
+
+/** Quanto a pessoa quer gastar, no máximo, por mês com uma etiqueta de gasto. */
+export type Limite = { nome: string; centavos: number };
+
+const SEM_LIMITES: Limite[] = [];
+
+const lojaLimites = criarLoja<Limite[]>("saldoteca:limites:v1", SEM_LIMITES, (salvo) =>
+  Array.isArray(salvo)
+    ? salvo.filter(
+        (l): l is Limite =>
+          typeof l?.nome === "string" && Number.isInteger(l.centavos) && l.centavos > 0,
+      )
+    : SEM_LIMITES,
+);
+
+export function useLimites(): Limite[] {
+  return lojaLimites.useValor() ?? SEM_LIMITES;
+}
+
+/** Passe null para tirar o limite. */
+export function definirLimite(nome: string, centavos: number | null) {
+  const outros = lojaLimites.ler().filter((l) => !mesmaEtiqueta(l.nome, nome));
+  lojaLimites.gravar(centavos === null ? outros : [...outros, { nome, centavos }]);
+}
+
+export function gastoCom(nome: string, lista: Lancamento[]): number {
+  return somar(
+    lista.filter((l) => mesmaEtiqueta(l.descricao, nome)),
+    "gasto",
+  );
+}
+
+/** A partir de 80% do limite o app avisa que está perto. */
+export function situacaoDoLimite(gasto: number, limite: number): "livre" | "perto" | "passou" {
+  if (gasto > limite) return "passou";
+  return gasto >= limite * 0.8 ? "perto" : "livre";
 }

@@ -1,5 +1,5 @@
 import { formatarReais } from "@/lib/dinheiro";
-import { diaDe, somar, type Lancamento, type Tipo } from "@/lib/lancamentos";
+import { diaDe, nomeDe, somar, valorDe, type Lancamento, type Tipo } from "@/lib/lancamentos";
 import { TEXTOS } from "./tipos";
 
 type Props = {
@@ -50,10 +50,10 @@ export function Secao({ tipo, lista, recente, aoAdicionar, aoEditar }: Props) {
                 className="flex min-h-11 w-full items-baseline gap-4 rounded py-2 pr-11 pl-6 text-left hover:bg-mesa/50"
               >
                 <span className="min-w-0 flex-1 break-words">
-                  {l.descricao}
+                  {nomeDe(l)}
                   <span className="ml-2 text-sm whitespace-nowrap text-apoio">dia {diaDe(l)}</span>
                 </span>
-                <span className="shrink-0">{formatarReais(l.centavos)}</span>
+                <span className="shrink-0">{formatarReais(valorDe(l))}</span>
               </button>
             </li>
           ))}
