@@ -3,27 +3,36 @@
 import { useState } from "react";
 import { anoAAno, doAno, gastosPorNome, mesesComLancamento } from "@/lib/ano";
 import { formatarReais } from "@/lib/dinheiro";
-import { diaDe, resumir, somar, type Lancamento } from "@/lib/lancamentos";
+import { diaDe, nomeDe, resumir, somar, valorDe, type Lancamento } from "@/lib/lancamentos";
 import { ORDEM, TEXTOS } from "./tipos";
 
 type Props = {
   ano: number;
   lancamentos: Lancamento[];
+  /** Parcelas de meses que ainda não chegaram; não entram nos totais. */
+  futuras: Lancamento[];
   aoAbrirMes: (mes: number) => void;
   aoAbrirAno: (ano: number) => void;
 };
 
 /** Página só de consulta: nada aqui altera os lançamentos. */
-export function ResumoAno({ ano, lancamentos, aoAbrirMes, aoAbrirAno }: Props) {
+export function ResumoAno({ ano, lancamentos, futuras, aoAbrirMes, aoAbrirAno }: Props) {
   const lista = doAno(lancamentos, ano);
   const total = resumir(lista);
   const meses = mesesComLancamento(lancamentos, ano);
   const anos = anoAAno(lancamentos);
+  const aVencer = somar(doAno(futuras, ano), "gasto");
   const maior = Math.max(1, ...meses.flatMap((m) => [m.entrou, m.saiu]));
 
   return (
     <div className="rounded-b-md bg-ficha px-4 py-6 sm:px-10 sm:py-10">
       <h1 className="text-2xl font-bold">Resumo de {ano}</h1>
+      {aVencer > 0 && (
+        <p className="mt-2 text-apoio">
+          Ainda vão vencer <strong className="text-tinta">{formatarReais(aVencer)}</strong> em
+          parcelas neste ano. Elas só entram na conta quando o mês chegar.
+        </p>
+      )}
 
       {lista.length === 0 ? (
         <p className="mt-3 text-apoio">
@@ -97,12 +106,12 @@ export function ResumoAno({ ano, lancamentos, aoAbrirMes, aoAbrirAno }: Props) {
                             {itens.map((l) => (
                               <li key={l.id} className="flex items-baseline gap-3">
                                 <span className="min-w-0 flex-1 break-words">
-                                  {l.descricao}{" "}
+                                  {nomeDe(l)}{" "}
                                   <span className="whitespace-nowrap text-apoio">
                                     dia {diaDe(l)}
                                   </span>
                                 </span>
-                                <span>{formatarReais(l.centavos)}</span>
+                                <span>{formatarReais(valorDe(l))}</span>
                               </li>
                             ))}
                           </ul>

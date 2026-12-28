@@ -3,6 +3,7 @@
 import { formatarReais } from "@/lib/dinheiro";
 import { indiceDe, nomeDoIndice, type SaldoMes } from "@/lib/fechamento";
 import { MESES, resumir, type Lancamento } from "@/lib/lancamentos";
+import { LimitesDoMes } from "./Limites";
 import { useNumeroAnimado } from "./useNumeroAnimado";
 
 type Props = {
@@ -26,7 +27,7 @@ export function ResumoMes(props: Props) {
 
   const fatias = [
     { nome: "Saiu", valor: saiu, cor: "bg-gasto" },
-    { nome: "Investi", valor: investido, cor: "bg-investimento" },
+    { nome: "Investi", valor: Math.max(investido, 0), cor: "bg-investimento" },
     { nome: "Saldo", valor: Math.max(saldo, 0), cor: "bg-marca" },
   ];
 
@@ -104,6 +105,8 @@ export function ResumoMes(props: Props) {
           </button>
         </p>
       )}
+
+      <LimitesDoMes lista={lista} />
 
       <div className="mt-8 border-t border-linha pt-6">
         <h2 className="text-apoio">
