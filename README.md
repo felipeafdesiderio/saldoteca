@@ -17,4 +17,6 @@ Depois abra http://localhost:3000.
 
 Por enquanto, só no navegador em que você usa o app (localStorage). Limpar os dados do
 navegador apaga os lançamentos. A troca para banco de dados acontece em `src/lib/loja.ts`.
-# saldoteca
+
+Em **Exportar meus dados**, no rodapé, dá para baixar uma planilha (CSV) e uma cópia de
+segurança (JSON) que pode ser restaurada em outro navegador ou endereço.
