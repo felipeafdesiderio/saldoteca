@@ -1,18 +1,18 @@
 @import "tailwindcss";
 
 @theme {
-  --color-mesa: #d3dfe0;
-  --color-divisoria: #bccdcf;
-  --color-ficha: #ffffff;
-  --color-linha: #dbe3e4;
-  --color-tinta: #12333a;
-  --color-apoio: #4c666b;
-  --color-marca: #ffc93c;
-  --color-entrada: #0b7a55;
-  /* Verde das barras: mais claro que o do texto, para não se confundir com o vermelho. */
-  --color-entrada-barra: #16a374;
-  --color-gasto: #b8324a;
-  --color-investimento: #2b5fb3;
+  --color-desk: #d3dfe0;
+  --color-divider: #bccdcf;
+  --color-card: #ffffff;
+  --color-line: #dbe3e4;
+  --color-ink: #12333a;
+  --color-muted: #4c666b;
+  --color-brand: #ffc93c;
+  --color-income: #0b7a55;
+  /* Bar green: lighter than the text green, to stay distinct from the red. */
+  --color-income-bar: #16a374;
+  --color-expense: #b8324a;
+  --color-investment: #2b5fb3;
   --font-sans: "Archivo Variable", system-ui, sans-serif;
 }
 
@@ -21,8 +21,8 @@
 }
 
 body {
-  background: var(--color-mesa);
-  color: var(--color-tinta);
+  background: var(--color-desk);
+  color: var(--color-ink);
   font-variant-numeric: tabular-nums;
 }
 
@@ -31,19 +31,19 @@ button:not(:disabled) {
 }
 
 :focus-visible {
-  outline: 3px solid var(--color-investimento);
+  outline: 3px solid var(--color-investment);
   outline-offset: 2px;
 }
 
-@utility largo {
+@utility wide {
   font-stretch: 118%;
 }
 
-@utility estreito {
+@utility narrow {
   font-stretch: 84%;
 }
 
-@utility campo {
+@utility field {
   height: 2.75rem;
   min-width: 0;
   border: 1px solid #8ba1a5;
@@ -53,41 +53,41 @@ button:not(:disabled) {
   font-size: 1rem;
 }
 
-/* Animações: só respondem a algo que a pessoa fez (abrir, adicionar, trocar de mês). */
-@keyframes abrir-janela {
+/* Animations only respond to user actions (opening, adding, switching months). */
+@keyframes open-modal {
   from {
     opacity: 0;
     transform: translateY(1.5rem);
   }
 }
 
-@keyframes escurecer {
+@keyframes fade-in {
   from {
     opacity: 0;
   }
 }
 
-@keyframes destacar {
+@keyframes highlight {
   from {
-    background: var(--color-marca);
+    background: var(--color-brand);
   }
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .janela[open] {
-    animation: abrir-janela 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  .modal[open] {
+    animation: open-modal 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
   }
-  .janela[open]::backdrop {
-    animation: escurecer 200ms ease-out;
+  .modal[open]::backdrop {
+    animation: fade-in 200ms ease-out;
   }
-  .recente {
-    animation: destacar 1.4s ease-out;
+  .just-added {
+    animation: highlight 1.4s ease-out;
   }
-  .fatia {
+  .bar-slice {
     transition: flex-grow 500ms cubic-bezier(0.2, 0.8, 0.2, 1);
   }
 }
 
-.janela::backdrop {
+.modal::backdrop {
   background: rgb(18 51 58 / 0.55);
 }

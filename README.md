@@ -1,8 +1,8 @@
 <div align="center">
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/logo-escura.svg">
-  <img src="docs/logo-clara.svg" alt="Saldoteca" width="340">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/logo-dark.svg">
+  <img src="docs/logo-light.svg" alt="Saldoteca" width="340">
 </picture>
 
 Controle pessoal de quanto entrou, saiu, foi investido e sobrou em cada mês.
@@ -16,7 +16,7 @@ Controle pessoal de quanto entrou, saiu, foi investido e sobrou em cada mês.
 
 </div>
 
-![Tela de um mês, com saldo, limites e lançamentos](docs/tela-mes.png)
+![Tela de um mês, com saldo, limites e lançamentos](docs/screenshot-month.png)
 
 <sub>Os valores das imagens são de exemplo.</sub>
 
@@ -41,12 +41,13 @@ Controle pessoal de quanto entrou, saiu, foi investido e sobrou em cada mês.
 - **Investimentos:** total acumulado entre os anos, com aportes e resgates.
 - **Resumo do ano:** totais, comparação mês a mês, gastos por nome e comparação entre anos.
 - **Exportação:** planilha CSV e cópia de segurança JSON, que pode ser restaurada.
+- **Login com o Google:** os mesmos dados no computador e no celular, só para e-mails autorizados.
 - **Instalável no celular:** manifest e ícones para adicionar à tela de início.
 
 <details>
 <summary>Ver a tela do resumo do ano</summary>
 
-![Resumo do ano, com totais, meses e gastos por nome](docs/tela-ano.png)
+![Resumo do ano, com totais, meses e gastos por nome](docs/screenshot-year.png)
 
 </details>
 
@@ -60,7 +61,9 @@ Controle pessoal de quanto entrou, saiu, foi investido e sobrou em cada mês.
 | Estilo | [Tailwind CSS](https://tailwindcss.com) | 4.3 | Classes utilitárias; cores e fonte definidas com `@theme` em `globals.css` |
 | Fonte | [Archivo](https://fontsource.org/fonts/archivo) (Fontsource) | 5.3 | Fonte variável em peso e largura, servida pelo próprio app |
 | Qualidade | [ESLint](https://eslint.org) | 10 | Regras `core-web-vitals` e `typescript` do Next.js |
-| Dados | `localStorage` | - | Persistência no navegador |
+| Banco de dados | [Neon](https://neon.com) (Postgres) | 18 | Lançamentos, etiquetas, limites e fechamentos |
+| Acesso ao banco | [Drizzle ORM](https://orm.drizzle.team) + `pg` | 0.45 | Tabelas tipadas, consultas e migrações |
+| Login | [Neon Auth](https://neon.com/docs/auth/overview) | 0.10 | Entrada com a conta do Google e sessão em cookie |
 | Hospedagem | [Vercel](https://vercel.com) | - | Publicação do site |
 
 Não há biblioteca de componentes, de gráficos nem de estado. Os gráficos são HTML e CSS, as
@@ -75,10 +78,29 @@ linha 22, ou 24 em diante. O npm já vem junto.
 git clone https://github.com/felipeafdesiderio/saldoteca.git
 cd saldoteca
 npm install
+cp .env.example .env.local   # preencha antes de continuar
 npm run dev
 ```
 
-Depois, abra <http://localhost:3000>. Não é preciso configurar variáveis de ambiente.
+### Variáveis de ambiente
+
+O app precisa de um banco e do login para abrir. Copie `.env.example` para `.env.local` e preencha:
+
+| Variável | Para que serve |
+| --- | --- |
+| `DATABASE_URL` | Conexão usada pelo app |
+| `DATABASE_URL_UNPOOLED` | Conexão direta, usada só nas migrações |
+| `NEON_AUTH_BASE_URL` | Endereço do Neon Auth |
+| `NEON_AUTH_COOKIE_SECRET` | Assina os cookies da sessão; gere com `openssl rand -base64 32` |
+| `ALLOWED_EMAILS` | E-mails do Google que podem entrar, separados por vírgula |
+
+Com o projeto ligado ao Neon (`npx neon@latest link`), as três primeiras vêm de
+`npx neon@latest env pull`. Em um banco novo, crie as tabelas com `npm run db:migrate`.
+
+> [!WARNING]
+> O `.env.local` contém a senha do banco e nunca deve ir para o Git.
+
+Depois, abra <http://localhost:3000>.
 
 | Comando | O que faz |
 | --- | --- |
@@ -86,86 +108,111 @@ Depois, abra <http://localhost:3000>. Não é preciso configurar variáveis de a
 | `npm run build` | Gera a versão de produção e confere os tipos |
 | `npm run start` | Serve a versão gerada por `npm run build` |
 | `npm run lint` | Verifica o código com o ESLint |
+| `npm run db:generate` | Cria uma migração a partir de mudanças em `schema.ts` |
+| `npm run db:migrate` | Aplica no banco as migrações pendentes |
 
 ## Arquitetura
 
-O app tem uma única rota, `/`, gerada de forma estática. Tudo que depende dos dados é renderizado
-no navegador, porque é lá que eles estão. As regras ficam em `src/lib`, separadas da interface.
+O app tem uma única página, `/`. O servidor confere a sessão e envia os dados da pessoa. A partir
+daí, cada mudança aparece na tela na hora e é gravada no banco em segundo plano.
 
 ```mermaid
 flowchart LR
-  C["Componentes<br/>src/components"] -->|adicionar, atualizar, remover| R["Regras<br/>src/lib"]
-  R --> L["loja.ts"]
-  L <--> S[("localStorage")]
+  C["Componentes"] -->|adicionar, remover| L["store.ts<br/>memória"]
   L -->|useSyncExternalStore| C
+  L -->|só o que mudou| F["sync.ts<br/>fila"]
+  F -->|server action| A["access.ts<br/>confere sessão e e-mail"]
+  A --> D["user-data.ts"]
+  D --> N[("Neon Postgres")]
 ```
 
 ```text
 src/
+├── proxy.ts                  Conclui a volta do Google e renova a sessão
 ├── app/
 │   ├── layout.tsx            Estrutura da página, metadados e fonte
 │   ├── page.tsx              Rota /
+│   ├── error.tsx             Tela de erro quando o servidor não responde
 │   ├── manifest.ts           Dados para instalar no celular
 │   ├── globals.css           Cores, fonte e animações
 │   ├── icon.svg              Ícone da aba do navegador
 │   └── apple-icon.png        Ícone no iPhone
 ├── components/
+│   ├── SignIn.tsx            Tela de login
 │   ├── Saldoteca.tsx         Tela principal e estado da navegação
-│   ├── AbasMeses.tsx         Abas do ano e dos 12 meses
-│   ├── ResumoMes.tsx         Saldo, barra do mês e total investido
-│   ├── ResumoAno.tsx         Resumo do ano, só para consulta
-│   ├── Secao.tsx             Lista de entradas, gastos ou investimentos
-│   ├── FormLancamento.tsx    Formulário de criar e editar
-│   ├── Etiquetas.tsx         Seleção e organização das etiquetas
-│   ├── Limites.tsx           Limites do mês e aviso no formulário
-│   ├── OpcoesFechamento.tsx  Destinos possíveis para o saldo
-│   ├── DadosDoApp.tsx        Exportar e restaurar
-│   ├── JanelaLancamento.tsx  Janela sobre a tela, com <dialog>
+│   ├── MonthTabs.tsx         Abas do ano e dos 12 meses
+│   ├── MonthSummary.tsx      Saldo, barra do mês e total investido
+│   ├── YearSummary.tsx       Resumo do ano, só para consulta
+│   ├── EntrySection.tsx      Lista de entradas, gastos ou investimentos
+│   ├── EntryForm.tsx         Formulário de criar e editar
+│   ├── Tags.tsx              Seleção e organização das etiquetas
+│   ├── Limits.tsx            Limites do mês e aviso no formulário
+│   ├── ClosingOptions.tsx    Destinos possíveis para o saldo
+│   ├── DataPanel.tsx         Exportar e restaurar
+│   ├── LegacyDataPrompt.tsx  Leva para a conta o que estava só no navegador
+│   ├── SyncNotice.tsx        Aviso de mudança não salva
+│   ├── Loading.tsx           Tela de espera
+│   ├── Modal.tsx             Janela sobre a tela, com <dialog>
 │   ├── Logo.tsx              Logo do cabeçalho
-│   ├── tipos.ts              Textos e cores de cada tipo
-│   └── useNumeroAnimado.ts   Animação do saldo
+│   ├── entryLabels.ts        Textos e cores de cada tipo
+│   ├── useAutoRefresh.ts     Busca mudanças de outro aparelho
+│   └── useAnimatedNumber.ts  Animação do saldo
+├── server/
+│   ├── access.ts             Quem pode entrar
+│   ├── actions.ts            Server actions: salvar, buscar, entrar e sair
+│   ├── env.ts                Leitura das variáveis de ambiente
+│   ├── auth.ts               Configuração do Neon Auth
+│   ├── database.ts           Conexão com o Postgres
+│   ├── user-data.ts          Consultas, sempre filtradas por usuário
+│   └── schema.ts             Tabelas
 └── lib/
-    ├── loja.ts               Leitura e gravação, com validação
-    ├── lancamentos.ts        Tipos, somas e alterações de lançamentos
-    ├── fechamento.ts         Saldo entre meses e bloqueio
-    ├── etiquetas.ts          Etiquetas e limites
-    ├── ano.ts                Agrupamentos do resumo do ano
-    ├── exportar.ts           CSV, cópia de segurança e restauração
-    └── dinheiro.ts           Leitura e formatação de valores em reais
+    ├── model.ts              Formato dos dados e validações
+    ├── store.ts              Dados em memória e o que mudou
+    ├── sync.ts               Fila de gravação, com novas tentativas
+    ├── entries.ts            Tipos, somas e alterações de lançamentos
+    ├── closing.ts            Saldo entre meses e bloqueio
+    ├── tags.ts               Etiquetas e limites
+    ├── year.ts               Agrupamentos do resumo do ano
+    ├── export.ts             CSV, cópia de segurança e restauração
+    ├── legacy.ts             Lê cópias e dados do formato antigo, em português
+    └── money.ts              Leitura e formatação de valores em reais
 ```
 
 ### Decisões técnicas
 
 - **Dinheiro em centavos.** Todo valor é um número inteiro, o que evita erros de arredondamento.
-- **Persistência isolada.** Só `loja.ts` acessa o `localStorage`, para facilitar a troca por um banco.
-- **Dados validados na leitura.** Registros inválidos são descartados em vez de quebrar a tela.
-- **Sincronia entre abas.** O evento `storage` atualiza as outras abas abertas do navegador.
+- **Gravação por item.** Só o lançamento alterado vai para o banco. Assim, o celular e o computador
+  não sobrescrevem um ao outro. Se os dois mudarem o mesmo item, vale a última gravação.
+- **Falha não perde dados.** Sem internet, a mudança fica na fila, o app avisa e tenta de novo.
+- **Acesso conferido no servidor.** Cada leitura e gravação confere a sessão e se o e-mail,
+  confirmado pelo Google, está em `ALLOWED_EMAILS`. Lista vazia não libera ninguém.
+- **Validação dupla.** O servidor recusa o envio inteiro se um item for inválido, e o banco tem
+  restrições próprias.
 
 ## Modelo de dados
 
 ```ts
-type Lancamento = {
+type Entry = {
   id: string;
-  tipo: "entrada" | "gasto" | "investimento";
-  descricao: string;
-  centavos: number; // sempre inteiro e positivo
-  data: string; // "2027-01-05"
-  resgate?: boolean; // só em investimento: o dinheiro voltou para a conta
-  parcela?: { compra: string; numero: number; total: number }; // só em gasto
+  type: "income" | "expense" | "investment";
+  description: string;
+  cents: number; // sempre inteiro e positivo
+  date: string; // "2027-01-05"
+  withdrawal?: boolean; // só em investimento: o dinheiro voltou para a conta
+  installment?: { purchaseId: string; number: number; total: number }; // só em gasto
 };
 ```
 
-| Chave no `localStorage` | Conteúdo |
-| --- | --- |
-| `saldoteca:v1` | Lançamentos |
-| `saldoteca:etiquetas:v1` | Etiquetas de cada tipo |
-| `saldoteca:limites:v1` | Limite mensal por etiqueta de gasto |
-| `saldoteca:fechamentos:v1` | Meses cujo saldo foi levado para o seguinte |
+| Tabela | Conteúdo | Chave |
+| --- | --- | --- |
+| `accounts` | Uma linha por pessoa, criada no primeiro acesso | `user_id` |
+| `entries` | Entradas, gastos, investimentos e resgates | `user_id`, `id` |
+| `tags` | Etiquetas de cada tipo | `user_id`, `type`, `name` |
+| `limits` | Limite mensal por etiqueta de gasto | `user_id`, `name` |
+| `closings` | Meses cujo saldo foi levado para o seguinte | `user_id`, `month_index` |
 
-> [!IMPORTANT]
-> Os dados ficam somente no navegador em uso. Eles não aparecem em outro aparelho nem em outro
-> endereço, e limpar os dados do navegador apaga tudo. Use **Exportar meus dados**, no rodapé, para
-> baixar uma cópia de segurança.
+O histórico de mudanças nas tabelas fica em `migrations/`. Os dados de login ficam no schema
+`neon_auth`, mantido pelo Neon.
 
 ## Regras de negócio
 
@@ -181,8 +228,10 @@ type Lancamento = {
 
 ## Publicação
 
-O site está na Vercel, em **<https://saldoteca.vercel.app>**. O Next.js não exige configuração
-adicional ali, e o projeto ainda não usa variáveis de ambiente.
+O site está na Vercel, em **<https://saldoteca.vercel.app>**. Lá, cadastre em
+**Settings > Environment Variables** todas as variáveis da tabela acima, menos
+`DATABASE_URL_UNPOOLED`. O endereço do site também precisa estar entre os domínios confiáveis do
+Neon Auth.
 
 Para instalar no celular, abra o endereço no navegador e escolha **Adicionar à tela de início**.
 
@@ -194,12 +243,11 @@ Para instalar no celular, abra o endereço no navegador e escolha **Adicionar à
 | `develop` | Integração do que está pronto |
 | `feature/*`, `docs/*` | Uma branch por mudança, criada a partir da `develop` |
 
-O caminho é sempre `feature/*` → `develop` → `main`, por pull request. As mensagens de commit
-seguem o padrão [Conventional Commits](https://www.conventionalcommits.org/pt-br/).
+O caminho é sempre `feature/*` → `develop` → `main`, por pull request. Arquivos,
+código, tabelas, branches e commits são em inglês; os textos da tela, em português. As mensagens de
+commit seguem o padrão [Conventional Commits](https://www.conventionalcommits.org/pt-br/).
 
 ## Próximos passos
 
-- [ ] Banco de dados Postgres no [Neon](https://neon.com)
-- [ ] Login, para acessar os mesmos dados no computador e no celular
 - [ ] Meta de economia
 - [ ] Contas fixas automáticas
