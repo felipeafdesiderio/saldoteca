@@ -1,11 +1,11 @@
 import { createNeonAuth } from "@neon/auth/next/server";
-import { ambiente } from "./ambiente";
+import { env } from "./env";
 
-let instancia: ReturnType<typeof createNeonAuth> | undefined;
+let instance: ReturnType<typeof createNeonAuth> | undefined;
 
 export function auth() {
-  return (instancia ??= createNeonAuth({
-    baseUrl: ambiente("NEON_AUTH_BASE_URL"),
-    cookies: { secret: ambiente("NEON_AUTH_COOKIE_SECRET") },
+  return (instance ??= createNeonAuth({
+    baseUrl: env("NEON_AUTH_BASE_URL"),
+    cookies: { secret: env("NEON_AUTH_COOKIE_SECRET") },
   }));
 }

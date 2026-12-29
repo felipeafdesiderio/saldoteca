@@ -5,8 +5,8 @@ if (existsSync(".env.local")) process.loadEnvFile(".env.local");
 
 export default defineConfig({
   dialect: "postgresql",
-  schema: "./src/server/esquema.ts",
-  out: "./migracoes",
-  // Alterar tabelas exige a conexão direta, sem o intermediário que o app usa.
+  schema: "./src/server/schema.ts",
+  out: "./migrations",
+  // Changing tables needs the direct connection, not the pooled one the app uses.
   dbCredentials: { url: process.env.DATABASE_URL_UNPOOLED ?? "" },
 });

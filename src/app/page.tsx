@@ -1,27 +1,27 @@
 import { connection } from "next/server";
 import { Suspense } from "react";
-import { Abrindo } from "@/components/Abrindo";
-import { Entrar } from "@/components/Entrar";
+import { Loading } from "@/components/Loading";
+import { SignIn } from "@/components/SignIn";
 import { Saldoteca } from "@/components/Saldoteca";
-import { verAcesso } from "@/server/acesso";
-import { carregarDados } from "@/server/dados";
+import { getAccess } from "@/server/access";
+import { loadUserData } from "@/server/user-data";
 
 export default function Home({ searchParams }: PageProps<"/">) {
   return (
-    <Suspense fallback={<Abrindo />}>
-      <Conteudo searchParams={searchParams} />
+    <Suspense fallback={<Loading />}>
+      <Content searchParams={searchParams} />
     </Suspense>
   );
 }
 
-async function Conteudo({ searchParams }: Pick<PageProps<"/">, "searchParams">) {
-  // Daqui para baixo tudo depende de quem está acessando, então nada é gerado no build.
+async function Content({ searchParams }: Pick<PageProps<"/">, "searchParams">) {
+  // Everything below depends on who is visiting, so nothing is prerendered.
   await connection();
-  const acesso = await verAcesso();
-  if (acesso.situacao === "recusado") return <Entrar recusado={acesso.email} />;
-  if (acesso.situacao === "fora") {
-    return <Entrar houveErro={(await searchParams).error !== undefined} />;
+  const access = await getAccess();
+  if (access.status === "denied") return <SignIn deniedEmail={access.email} />;
+  if (access.status === "signedOut") {
+    return <SignIn hasError={(await searchParams).error !== undefined} />;
   }
-  const dados = await carregarDados(acesso.usuarioId);
-  return <Saldoteca inicial={dados} email={acesso.email} />;
+  const data = await loadUserData(access.userId);
+  return <Saldoteca initial={data} email={access.email} />;
 }

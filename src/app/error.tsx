@@ -1,7 +1,7 @@
 "use client";
 
-/** Aparece quando o banco ou o login não respondem. */
-export default function Erro({ reset }: { reset: () => void }) {
+/** Shown when the database or the auth server does not respond. */
+export default function ErrorPage({ reset }: { reset: () => void }) {
   return (
     <main className="grid min-h-dvh content-center justify-items-center px-4 text-center">
       <h1 className="text-xl font-bold">Não foi possível abrir a Saldoteca</h1>
@@ -12,7 +12,7 @@ export default function Erro({ reset }: { reset: () => void }) {
       <button
         type="button"
         onClick={reset}
-        className="mt-6 h-12 rounded bg-tinta px-6 font-semibold text-white hover:bg-[#1d4a53]"
+        className="mt-6 h-12 rounded bg-ink px-6 font-semibold text-white hover:bg-[#1d4a53]"
       >
         Tentar de novo
       </button>

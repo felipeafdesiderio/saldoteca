@@ -1,8 +1,8 @@
 <div align="center">
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/logo-escura.svg">
-  <img src="docs/logo-clara.svg" alt="Saldoteca" width="340">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/logo-dark.svg">
+  <img src="docs/logo-light.svg" alt="Saldoteca" width="340">
 </picture>
 
 Controle pessoal de quanto entrou, saiu, foi investido e sobrou em cada mês.
@@ -16,7 +16,7 @@ Controle pessoal de quanto entrou, saiu, foi investido e sobrou em cada mês.
 
 </div>
 
-![Tela de um mês, com saldo, limites e lançamentos](docs/tela-mes.png)
+![Tela de um mês, com saldo, limites e lançamentos](docs/screenshot-month.png)
 
 <sub>Os valores das imagens são de exemplo.</sub>
 
@@ -47,7 +47,7 @@ Controle pessoal de quanto entrou, saiu, foi investido e sobrou em cada mês.
 <details>
 <summary>Ver a tela do resumo do ano</summary>
 
-![Resumo do ano, com totais, meses e gastos por nome](docs/tela-ano.png)
+![Resumo do ano, com totais, meses e gastos por nome](docs/screenshot-year.png)
 
 </details>
 
@@ -92,10 +92,10 @@ O app precisa de um banco e do login para abrir. Copie `.env.example` para `.env
 | `DATABASE_URL_UNPOOLED` | Conexão direta, usada só nas migrações |
 | `NEON_AUTH_BASE_URL` | Endereço do Neon Auth |
 | `NEON_AUTH_COOKIE_SECRET` | Assina os cookies da sessão; gere com `openssl rand -base64 32` |
-| `EMAILS_PERMITIDOS` | E-mails do Google que podem entrar, separados por vírgula |
+| `ALLOWED_EMAILS` | E-mails do Google que podem entrar, separados por vírgula |
 
 Com o projeto ligado ao Neon (`npx neon@latest link`), as três primeiras vêm de
-`npx neon@latest env pull`. Em um banco novo, crie as tabelas com `npm run db:migrar`.
+`npx neon@latest env pull`. Em um banco novo, crie as tabelas com `npm run db:migrate`.
 
 > [!WARNING]
 > O `.env.local` contém a senha do banco e nunca deve ir para o Git.
@@ -108,8 +108,8 @@ Depois, abra <http://localhost:3000>.
 | `npm run build` | Gera a versão de produção e confere os tipos |
 | `npm run start` | Serve a versão gerada por `npm run build` |
 | `npm run lint` | Verifica o código com o ESLint |
-| `npm run db:gerar` | Cria uma migração a partir de mudanças em `esquema.ts` |
-| `npm run db:migrar` | Aplica no banco as migrações pendentes |
+| `npm run db:generate` | Cria uma migração a partir de mudanças em `schema.ts` |
+| `npm run db:migrate` | Aplica no banco as migrações pendentes |
 
 ## Arquitetura
 
@@ -118,11 +118,11 @@ daí, cada mudança aparece na tela na hora e é gravada no banco em segundo pla
 
 ```mermaid
 flowchart LR
-  C["Componentes"] -->|adicionar, remover| L["loja.ts<br/>memória"]
+  C["Componentes"] -->|adicionar, remover| L["store.ts<br/>memória"]
   L -->|useSyncExternalStore| C
-  L -->|só o que mudou| F["sincronia.ts<br/>fila"]
-  F -->|server action| A["acesso.ts<br/>confere sessão e e-mail"]
-  A --> D["dados.ts"]
+  L -->|só o que mudou| F["sync.ts<br/>fila"]
+  F -->|server action| A["access.ts<br/>confere sessão e e-mail"]
+  A --> D["user-data.ts"]
   D --> N[("Neon Postgres")]
 ```
 
@@ -138,43 +138,44 @@ src/
 │   ├── icon.svg              Ícone da aba do navegador
 │   └── apple-icon.png        Ícone no iPhone
 ├── components/
-│   ├── Entrar.tsx            Tela de login
+│   ├── SignIn.tsx            Tela de login
 │   ├── Saldoteca.tsx         Tela principal e estado da navegação
-│   ├── AbasMeses.tsx         Abas do ano e dos 12 meses
-│   ├── ResumoMes.tsx         Saldo, barra do mês e total investido
-│   ├── ResumoAno.tsx         Resumo do ano, só para consulta
-│   ├── Secao.tsx             Lista de entradas, gastos ou investimentos
-│   ├── FormLancamento.tsx    Formulário de criar e editar
-│   ├── Etiquetas.tsx         Seleção e organização das etiquetas
-│   ├── Limites.tsx           Limites do mês e aviso no formulário
-│   ├── OpcoesFechamento.tsx  Destinos possíveis para o saldo
-│   ├── DadosDoApp.tsx        Exportar e restaurar
-│   ├── DadosAntigos.tsx      Leva para a conta o que estava só no navegador
-│   ├── AvisoSincronia.tsx    Aviso de mudança não salva
-│   ├── Abrindo.tsx           Tela de espera
-│   ├── JanelaLancamento.tsx  Janela sobre a tela, com <dialog>
+│   ├── MonthTabs.tsx         Abas do ano e dos 12 meses
+│   ├── MonthSummary.tsx      Saldo, barra do mês e total investido
+│   ├── YearSummary.tsx       Resumo do ano, só para consulta
+│   ├── EntrySection.tsx      Lista de entradas, gastos ou investimentos
+│   ├── EntryForm.tsx         Formulário de criar e editar
+│   ├── Tags.tsx              Seleção e organização das etiquetas
+│   ├── Limits.tsx            Limites do mês e aviso no formulário
+│   ├── ClosingOptions.tsx    Destinos possíveis para o saldo
+│   ├── DataPanel.tsx         Exportar e restaurar
+│   ├── LegacyDataPrompt.tsx  Leva para a conta o que estava só no navegador
+│   ├── SyncNotice.tsx        Aviso de mudança não salva
+│   ├── Loading.tsx           Tela de espera
+│   ├── Modal.tsx             Janela sobre a tela, com <dialog>
 │   ├── Logo.tsx              Logo do cabeçalho
-│   ├── tipos.ts              Textos e cores de cada tipo
-│   ├── useManterAtualizado.ts  Busca mudanças de outro aparelho
-│   └── useNumeroAnimado.ts   Animação do saldo
+│   ├── entryLabels.ts        Textos e cores de cada tipo
+│   ├── useAutoRefresh.ts     Busca mudanças de outro aparelho
+│   └── useAnimatedNumber.ts  Animação do saldo
 ├── server/
-│   ├── acesso.ts             Quem pode entrar
-│   ├── acoes.ts              Server actions: salvar, buscar, entrar e sair
-│   ├── ambiente.ts           Leitura das variáveis de ambiente
+│   ├── access.ts             Quem pode entrar
+│   ├── actions.ts            Server actions: salvar, buscar, entrar e sair
+│   ├── env.ts                Leitura das variáveis de ambiente
 │   ├── auth.ts               Configuração do Neon Auth
-│   ├── banco.ts              Conexão com o Postgres
-│   ├── dados.ts              Consultas, sempre filtradas por usuário
-│   └── esquema.ts            Tabelas
+│   ├── database.ts           Conexão com o Postgres
+│   ├── user-data.ts          Consultas, sempre filtradas por usuário
+│   └── schema.ts             Tabelas
 └── lib/
-    ├── modelo.ts             Formato dos dados e validações
-    ├── loja.ts               Dados em memória e o que mudou
-    ├── sincronia.ts          Fila de gravação, com novas tentativas
-    ├── lancamentos.ts        Tipos, somas e alterações de lançamentos
-    ├── fechamento.ts         Saldo entre meses e bloqueio
-    ├── etiquetas.ts          Etiquetas e limites
-    ├── ano.ts                Agrupamentos do resumo do ano
-    ├── exportar.ts           CSV, cópia de segurança e restauração
-    └── dinheiro.ts           Leitura e formatação de valores em reais
+    ├── model.ts              Formato dos dados e validações
+    ├── store.ts              Dados em memória e o que mudou
+    ├── sync.ts               Fila de gravação, com novas tentativas
+    ├── entries.ts            Tipos, somas e alterações de lançamentos
+    ├── closing.ts            Saldo entre meses e bloqueio
+    ├── tags.ts               Etiquetas e limites
+    ├── year.ts               Agrupamentos do resumo do ano
+    ├── export.ts             CSV, cópia de segurança e restauração
+    ├── legacy.ts             Lê cópias e dados do formato antigo, em português
+    └── money.ts              Leitura e formatação de valores em reais
 ```
 
 ### Decisões técnicas
@@ -184,33 +185,33 @@ src/
   não sobrescrevem um ao outro. Se os dois mudarem o mesmo item, vale a última gravação.
 - **Falha não perde dados.** Sem internet, a mudança fica na fila, o app avisa e tenta de novo.
 - **Acesso conferido no servidor.** Cada leitura e gravação confere a sessão e se o e-mail,
-  confirmado pelo Google, está em `EMAILS_PERMITIDOS`. Lista vazia não libera ninguém.
+  confirmado pelo Google, está em `ALLOWED_EMAILS`. Lista vazia não libera ninguém.
 - **Validação dupla.** O servidor recusa o envio inteiro se um item for inválido, e o banco tem
   restrições próprias.
 
 ## Modelo de dados
 
 ```ts
-type Lancamento = {
+type Entry = {
   id: string;
-  tipo: "entrada" | "gasto" | "investimento";
-  descricao: string;
-  centavos: number; // sempre inteiro e positivo
-  data: string; // "2027-01-05"
-  resgate?: boolean; // só em investimento: o dinheiro voltou para a conta
-  parcela?: { compra: string; numero: number; total: number }; // só em gasto
+  type: "income" | "expense" | "investment";
+  description: string;
+  cents: number; // sempre inteiro e positivo
+  date: string; // "2027-01-05"
+  withdrawal?: boolean; // só em investimento: o dinheiro voltou para a conta
+  installment?: { purchaseId: string; number: number; total: number }; // só em gasto
 };
 ```
 
 | Tabela | Conteúdo | Chave |
 | --- | --- | --- |
-| `contas` | Uma linha por pessoa, criada no primeiro acesso | `usuario_id` |
-| `lancamentos` | Entradas, gastos, investimentos e resgates | `usuario_id`, `id` |
-| `etiquetas` | Etiquetas de cada tipo | `usuario_id`, `tipo`, `nome` |
-| `limites` | Limite mensal por etiqueta de gasto | `usuario_id`, `nome` |
-| `fechamentos` | Meses cujo saldo foi levado para o seguinte | `usuario_id`, `mes` |
+| `accounts` | Uma linha por pessoa, criada no primeiro acesso | `user_id` |
+| `entries` | Entradas, gastos, investimentos e resgates | `user_id`, `id` |
+| `tags` | Etiquetas de cada tipo | `user_id`, `type`, `name` |
+| `limits` | Limite mensal por etiqueta de gasto | `user_id`, `name` |
+| `closings` | Meses cujo saldo foi levado para o seguinte | `user_id`, `month_index` |
 
-O histórico de mudanças nas tabelas fica em `migracoes/`. Os dados de login ficam no schema
+O histórico de mudanças nas tabelas fica em `migrations/`. Os dados de login ficam no schema
 `neon_auth`, mantido pelo Neon.
 
 ## Regras de negócio
@@ -242,8 +243,9 @@ Para instalar no celular, abra o endereço no navegador e escolha **Adicionar à
 | `develop` | Integração do que está pronto |
 | `feature/*`, `docs/*` | Uma branch por mudança, criada a partir da `develop` |
 
-O caminho é sempre `feature/*` → `develop` → `main`, por pull request. As mensagens de commit
-seguem o padrão [Conventional Commits](https://www.conventionalcommits.org/pt-br/).
+O caminho é sempre `feature/*` → `develop` → `main`, por pull request. Arquivos,
+código, tabelas, branches e commits são em inglês; os textos da tela, em português. As mensagens de
+commit seguem o padrão [Conventional Commits](https://www.conventionalcommits.org/pt-br/).
 
 ## Próximos passos
 
